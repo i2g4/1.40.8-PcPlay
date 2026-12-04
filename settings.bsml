@@ -1,0 +1,12 @@
+<vertical child-control-height='false' spacing='0.5' pad-top='1' xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:noNamespaceSchemaLocation='https://monkeymanboy.github.io/BSML-Docs/BSMLSchema.xsd'>
+  <toggle-setting text='Mouse Sabers' value='enabled' apply-on-change='true'
+                  hover-hint='Control the sabers with the mouse in FPFC mode (Shift+M toggles it mid-song).'/>
+  <toggle-setting text='Hide Unused Saber' value='hide-unused' apply-on-change='true'
+                  hover-hint='Only show the saber you are using; the other one is hidden and cannot hit anything.'/>
+  <toggle-setting text='2D Menu' value='menu-2d' apply-on-change='true'
+                  hover-hint='Flat menu in FPFC: the view stays locked on the menu and you click with the mouse cursor.'/>
+  <toggle-setting text='VSync' value='vsync' apply-on-change='true'
+                  hover-hint='Sync the frame rate to your monitor to stop screen tearing.'/>
+  <toggle-setting text='Esc Opens Pause Menu' value='esc-pause' apply-on-change='true'
+                  hover-hint='Esc pauses and unpauses the song instead of quitting it. Quit from the pause menu.'/>
+</vertical>

@@ -1,0 +1,8 @@
+<vertical child-control-height='false' spacing='0.5' pad-top='1' xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:noNamespaceSchemaLocation='https://monkeymanboy.github.io/BSML-Docs/BSMLSchema.xsd'>
+  <slider-setting text='Mouse Sensitivity' value='sensitivity' min='0.02' max='0.3' increment='0.01' apply-on-change='true'
+                  hover-hint='Degrees of saber swing per mouse count.'/>
+  <toggle-setting text='Auto Switch' value='auto-switch' apply-on-change='true'
+                  hover-hint='Automatically switch to the saber matching the color of the next note.'/>
+  <toggle-setting text='Autoplay' value='autoplay' apply-on-change='true'
+                  hover-hint='The sabers play the map by themselves, and the view ducks and leans around walls.'/>
+</vertical>
