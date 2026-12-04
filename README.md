@@ -4,12 +4,11 @@ A mod for PC Beat Saber 1.40.8 that lets you play straight from your pc with a m
 
 ## What it does
 
-- You swing your saber with the mouse. It swings from the bottom middle of the screen.
+- You swing your saber with the mouse. 
 - Q for red, E for blue, or right click to swap. The new saber goes right where the old one was.
-- The saber you're not using is hidden, and it can't hit anything.
-- Auto Switch picks the right saber color for the next note.
-- Autoplay plays the map for you, and it ducks and leans for walls too.
-- Arrow keys (or A / S / D) lean and duck for walls, then go back to the middle.
+- Auto Switch picks the right saber color for the next note automatically.
+- Autoplay plays the map for you, and it ducks and leans for walls aswell.
+- Arrow keys (or A / S / D) lean and duck for walls
 - Esc opens the pause menu instead of quitting the song.
 - VSync toggle that actually stays on (the game and Camera2 like to turn it off).
 - 2D menu: the whole menu sits flat on your screen and you just click stuff with the mouse.
