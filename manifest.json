@@ -2,10 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/bsmg/BSIPA-MetadataFileSchema/master/Schema.json",
   "id": "PcPlay",
   "name": "PcPlay",
-  "author": "Claude",
-  "version": "1.0.0",
+  "author": "i2g4",
+  "version": "1.1.0",
   "gameVersion": "1.40.8",
-  "description": "Play Beat Saber on PC with a mouse in FPFC mode. Mouse swings the selected saber (Q red, E blue, right-click swaps), unused saber hidden, Auto Switch and Autoplay, arrow keys dodge walls, Esc pauses, VSync toggle, and a flat 2D menu you click with the mouse. Settings in Settings > Mod Settings and the Mods tab. Disables score submission while active.",
+  "description": "Play Beat Saber on PC with a mouse in FPFC mode. Mouse swings the selected saber (Q red, E blue, right-click swaps), unused saber hidden, Flat Mouse mode where the saber follows your mouse (None, Legacy or Trail), Auto Switch and Autoplay, arrow keys dodge walls, Esc pauses, VSync toggle, and a flat 2D menu you click with the mouse. Settings in Settings > Mod Settings and the Mods tab. Disables score submission while active.",
   "dependsOn": {
     "BSIPA": "^4.3.0",
     "SiraUtil": "^3.1.0",

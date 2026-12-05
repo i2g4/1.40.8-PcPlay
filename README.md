@@ -5,6 +5,10 @@ A mod for PC Beat Saber 1.40.8 that lets you play straight from your pc with a m
 ## What it does
 
 - You swing your saber with the mouse. 
+- Flat Mouse makes your saber actually follow your mouse instead of turning toward it. Down note? Swipe down. Sliced.
+  - None shows your saber pointing into the screen right where your mouse is, so it looks the same everywhere and whatever's under your mouse gets cut.
+  - Legacy shows your saber facing straight ahead from your mouse.
+  - Trail hides the saber and gives you a fruit ninja style trail in your saber's color instead.
 - Q for red, E for blue, or right click to swap. The new saber goes right where the old one was.
 - Auto Switch picks the right saber color for the next note automatically.
 - Autoplay plays the map for you, and it ducks and leans for walls aswell.
@@ -35,7 +39,7 @@ Score submission is turned off while PcPlay is controlling your sabers.
 ## Settings
 
 - **Settings > Mod Settings > PcPlay:** Mouse Sabers, Hide Unused Saber, 2D Menu, VSync, Esc Opens Pause Menu.
-- **Mods tab in the song setup panel:** Mouse Sensitivity, Auto Switch, Autoplay.
+- **Mods tab in the song setup panel:** Mouse Sensitivity, Auto Switch, Autoplay, Flat Mouse (None, Legacy or Trail).
 - Everything else (keys, hand spots, reach, camera, dodge distance) is in `UserData/PcPlay.json`.
 
 ## Building it yourself

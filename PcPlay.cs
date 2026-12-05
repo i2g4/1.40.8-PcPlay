@@ -120,9 +120,17 @@ namespace PcPlay
         }
     }
 
-    public class SettingsHost
+    public class SettingsHost : System.ComponentModel.INotifyPropertyChanged
     {
         internal static readonly SettingsHost Instance = new SettingsHost();
+
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+
+        private void RefreshAll()
+        {
+            System.ComponentModel.PropertyChangedEventHandler handler = PropertyChanged;
+            if (handler != null) handler(this, new System.ComponentModel.PropertyChangedEventArgs(string.Empty));
+        }
 
         [UIValue("enabled")]
         public bool Enabled
@@ -173,6 +181,23 @@ namespace PcPlay
             set { Plugin.Config.Menu2D = value; Plugin.Config.Save(); }
         }
 
+        [UIValue("flat-mouse")]
+        public bool FlatMouse
+        {
+            get { return Plugin.Config.FlatMouse; }
+            set { Plugin.Config.FlatMouse = value; Plugin.Config.Save(); RefreshAll(); }
+        }
+
+        [UIValue("flat-styles")]
+        public List<object> FlatStyles = new List<object> { "None", "Legacy", "Trail" };
+
+        [UIValue("flat-style")]
+        public string FlatStyle
+        {
+            get { return PcPlayConfig.NormalizeFlatStyle(Plugin.Config.FlatMouseStyle); }
+            set { Plugin.Config.FlatMouseStyle = PcPlayConfig.NormalizeFlatStyle(value); Plugin.Config.Save(); }
+        }
+
         [UIValue("sensitivity")]
         public float Sensitivity
         {
@@ -197,6 +222,18 @@ namespace PcPlay
 
         public float Sensitivity = 0.08f;
         public bool InvertY = false;
+        public bool FlatMouse = false;
+        public string FlatMouseStyle = "None";
+        public float FlatDepth = 0.4f;
+        public float FlatBladeLift = 20f;
+
+        internal static string NormalizeFlatStyle(string style)
+        {
+            if (style == "Legacy" || style == "Trail") return style;
+            return "None";
+        }
+        public float FlatTrailWidth = 0.07f;
+        public float FlatTrailTime = 0.16f;
         public string RedSaberKey = "Q";
         public string BlueSaberKey = "E";
         public string StartingSaber = "Blue";
@@ -388,6 +425,13 @@ namespace PcPlay
         [InjectOptional] private Submission _submission = null;
         [InjectOptional] private IFPFCSettings _fpfcSettings = null;
         [InjectOptional] private BeatmapObjectManager _beatmapObjectManager = null;
+        [InjectOptional] private ColorManager _colorManager = null;
+
+        private GameObject _flatTrail;
+        private TrailRenderer _trailOuter;
+        private TrailRenderer _trailCore;
+        private Hand _trailHand;
+        private bool _trailFresh;
 
         private class Hand
         {
@@ -398,6 +442,12 @@ namespace PcPlay
             public Vector3 Pivot;
             public float Yaw;
             public float Pitch;
+            public Vector2 Flat;
+            public bool FlatInit;
+            public bool VisualsOff;
+            public int VisualsScanFrame;
+            public readonly List<Renderer> HiddenRenderers = new List<Renderer>();
+            public readonly List<Behaviour> HiddenLights = new List<Behaviour>();
             public bool HiddenByUs;
             public bool TeleportPending;
             public int TeleportFrame = -1;
@@ -565,6 +615,9 @@ namespace PcPlay
                 Instance = null;
                 BlockCameraControl = false;
             }
+            ClearTrailMode();
+            if (_flatTrail != null) UnityEngine.Object.Destroy(_flatTrail);
+            _flatTrail = null;
             _eligible = false;
             _notes.Clear();
         }
@@ -601,6 +654,10 @@ namespace PcPlay
                 _skipNextDelta = true;
                 LockCursor();
             }
+            else if (Active && Plugin.Config.FlatMouse)
+            {
+                LockCursor();
+            }
             if (Active && !_wasActive)
             {
                 if (_red != null) { _red.TeleportPending = true; _red.AutoInit = false; }
@@ -608,6 +665,7 @@ namespace PcPlay
             }
             _wasActive = Active;
             ApplyVisibility();
+            if (!TrailModeOn()) ClearTrailMode();
         }
 
         internal void ApplyVisibility()
@@ -690,6 +748,193 @@ namespace PcPlay
             }
             ApplyHand(_red);
             ApplyHand(_blue);
+            UpdateFlatTrail();
+        }
+
+        private bool TrailModeOn()
+        {
+            PcPlayConfig cfg = Plugin.Config;
+            return Active && !_autoplay && cfg.FlatMouse && cfg.FlatMouseStyle == "Trail";
+        }
+
+        private void UpdateFlatTrail()
+        {
+            if (!TrailModeOn())
+            {
+                ClearTrailMode();
+                return;
+            }
+            SetVisualsOff(_red, true);
+            SetVisualsOff(_blue, true);
+            Hand h = ControlledHand();
+            if (!IsLive(h)) return;
+            EnsureTrail();
+            if (_flatTrail == null) return;
+            if (!_flatTrail.activeSelf)
+            {
+                _flatTrail.SetActive(true);
+                _trailFresh = true;
+            }
+            Vector3 at = FlatHandPosition(h);
+            if ((at - _flatTrail.transform.position).sqrMagnitude > 0.5f * 0.5f) _trailFresh = true;
+            _flatTrail.transform.position = at;
+            if (_trailFresh)
+            {
+                _trailOuter.Clear();
+                _trailCore.Clear();
+                _trailFresh = false;
+            }
+            if (h != _trailHand)
+            {
+                _trailHand = h;
+                Color c = SaberColor(h);
+                SetTrailColor(_trailOuter, c);
+                SetTrailColor(_trailCore, Color.Lerp(c, Color.white, 0.75f));
+            }
+        }
+
+        private void ClearTrailMode()
+        {
+            SetVisualsOff(_red, false);
+            SetVisualsOff(_blue, false);
+            if (_flatTrail != null && _flatTrail.activeSelf) _flatTrail.SetActive(false);
+            _trailHand = null;
+        }
+
+        private void EnsureTrail()
+        {
+            if (_flatTrail != null) return;
+            Material mat = TrailMaterial();
+            if (mat == null) return;
+            PcPlayConfig cfg = Plugin.Config;
+            _flatTrail = new GameObject("PcPlay Flat Trail");
+            _trailOuter = _flatTrail.AddComponent<TrailRenderer>();
+            GameObject core = new GameObject("Core");
+            core.transform.SetParent(_flatTrail.transform, false);
+            _trailCore = core.AddComponent<TrailRenderer>();
+            SetupTrail(_trailOuter, mat, cfg.FlatTrailWidth, cfg.FlatTrailTime);
+            SetupTrail(_trailCore, mat, cfg.FlatTrailWidth * 0.35f, cfg.FlatTrailTime * 0.75f);
+            _flatTrail.SetActive(false);
+        }
+
+        private static Material TrailMaterial()
+        {
+            string[] names = { "UI/Default", "Sprites/Default", "Legacy Shaders/Particles/Alpha Blended", "Unlit/Color" };
+            foreach (string n in names)
+            {
+                Shader s = Shader.Find(n);
+                if (s == null) continue;
+                Material m = new Material(s);
+                m.renderQueue = 4000;
+                m.SetInt("unity_GUIZTestMode", (int)UnityEngine.Rendering.CompareFunction.Always);
+                if (m.HasProperty("_ZTest")) m.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always);
+                if (m.HasProperty("_ZWrite")) m.SetInt("_ZWrite", 0);
+                return m;
+            }
+            Plugin.Log.Warn("No shader found for the Flat Mouse trail.");
+            return null;
+        }
+
+        private static void SetupTrail(TrailRenderer t, Material mat, float width, float time)
+        {
+            t.material = mat;
+            t.time = time;
+            t.minVertexDistance = 0.004f;
+            t.widthMultiplier = width;
+            t.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
+            t.numCapVertices = 4;
+            t.numCornerVertices = 2;
+            t.alignment = LineAlignment.View;
+            t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            t.receiveShadows = false;
+            t.autodestruct = false;
+            t.emitting = true;
+        }
+
+        private static void SetTrailColor(TrailRenderer t, Color c)
+        {
+            if (t == null) return;
+            Gradient g = new Gradient();
+            g.SetKeys(
+                new GradientColorKey[] { new GradientColorKey(c, 0f), new GradientColorKey(c, 1f) },
+                new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            t.colorGradient = g;
+        }
+
+        private Color SaberColor(Hand h)
+        {
+            try
+            {
+                if (_colorManager != null && h.Saber != null) return _colorManager.ColorForSaberType(h.Saber.saberType);
+            }
+            catch (Exception) { }
+            return h.Color == ColorType.ColorA ? new Color(1f, 0.2f, 0.2f) : new Color(0.2f, 0.5f, 1f);
+        }
+
+        private void SetVisualsOff(Hand h, bool off)
+        {
+            if (h == null || h.Saber == null) return;
+            if (off)
+            {
+                if (h.VisualsOff)
+                {
+                    foreach (Renderer r in h.HiddenRenderers)
+                    {
+                        if (r != null && r.enabled) r.enabled = false;
+                    }
+                    foreach (Behaviour b in h.HiddenLights)
+                    {
+                        if (b != null && b.enabled) b.enabled = false;
+                    }
+                    if (Time.frameCount < h.VisualsScanFrame) return;
+                }
+                h.VisualsOff = true;
+                h.VisualsScanFrame = Time.frameCount + 30;
+                foreach (Renderer r in h.Saber.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null || !r.enabled) continue;
+                    r.enabled = false;
+                    h.HiddenRenderers.Add(r);
+                }
+                foreach (MonoBehaviour b in h.Saber.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (b == null) continue;
+                    string n = b.GetType().Name;
+                    if (n == "SaberTrail")
+                    {
+                        Component tr = GetPrivateField<Component>(b, "_trailRenderer");
+                        Renderer rr = tr != null ? tr.GetComponent<Renderer>() : null;
+                        if (rr != null && !h.HiddenRenderers.Contains(rr))
+                        {
+                            rr.enabled = false;
+                            h.HiddenRenderers.Add(rr);
+                        }
+                        if (b.enabled)
+                        {
+                            b.enabled = false;
+                            h.HiddenLights.Add(b);
+                        }
+                    }
+                    else if (n.Contains("BloomPrePassLight") && b.enabled)
+                    {
+                        b.enabled = false;
+                        h.HiddenLights.Add(b);
+                    }
+                }
+                return;
+            }
+            if (!h.VisualsOff) return;
+            foreach (Renderer r in h.HiddenRenderers)
+            {
+                if (r != null) r.enabled = true;
+            }
+            foreach (Behaviour b in h.HiddenLights)
+            {
+                if (b != null) b.enabled = true;
+            }
+            h.HiddenRenderers.Clear();
+            h.HiddenLights.Clear();
+            h.VisualsOff = false;
         }
 
         internal void AfterSaberManagerUpdate()
@@ -811,8 +1056,69 @@ namespace PcPlay
             Hand hand = ControlledHand();
             if (hand == null) return;
             float dy = cfg.InvertY ? -delta.y : delta.y;
+            if (cfg.FlatMouse)
+            {
+                if (Cursor.lockState != CursorLockMode.Confined) Cursor.lockState = CursorLockMode.Confined;
+                if (Cursor.visible) Cursor.visible = false;
+                Vector2 at = ReadMousePosition();
+                if (_red != null) SetFlat(_red, at);
+                if (_blue != null) SetFlat(_blue, at);
+                return;
+            }
             hand.Yaw = Mathf.Clamp(hand.Yaw + delta.x * cfg.Sensitivity, -cfg.MaxYawDegrees, cfg.MaxYawDegrees);
             hand.Pitch = Mathf.Clamp(hand.Pitch + dy * cfg.Sensitivity, -cfg.MaxPitchDegrees, cfg.MaxPitchDegrees);
+        }
+
+        private const float kFlatEdge = 0.02f;
+
+        private static void SetFlat(Hand h, Vector2 screenPos)
+        {
+            float w = Mathf.Max(1f, UnityEngine.Screen.width);
+            float hgt = Mathf.Max(1f, UnityEngine.Screen.height);
+            h.Flat = new Vector2(
+                Mathf.Clamp(screenPos.x / w, kFlatEdge, 1f - kFlatEdge),
+                Mathf.Clamp(screenPos.y / hgt, kFlatEdge, 1f - kFlatEdge));
+            h.FlatInit = true;
+        }
+
+        private static Vector2 ReadMousePosition()
+        {
+            try
+            {
+                UnityEngine.InputSystem.Mouse mouse = UnityEngine.InputSystem.Mouse.current;
+                if (mouse != null) return mouse.position.ReadValue();
+            }
+            catch (Exception) { }
+            return Input.mousePosition;
+        }
+
+        private Quaternion FlatLineOfSightRotation(Hand h, float liftDegrees)
+        {
+            Quaternion space = ToWorldRotation(Quaternion.identity);
+            Camera cam = _mainCamera != null && _mainCamera.camera != null ? _mainCamera.camera : Camera.main;
+            if (cam == null) return space;
+            Vector3 sight = cam.ViewportPointToRay(new Vector3(h.Flat.x, h.Flat.y, 0f)).direction.normalized;
+            Vector3 screenUp = Vector3.ProjectOnPlane(cam.transform.up, sight);
+            if (screenUp.sqrMagnitude < 1e-6f) screenUp = cam.transform.up;
+            screenUp.Normalize();
+            float a = liftDegrees * Mathf.Deg2Rad;
+            Vector3 dir = (sight * Mathf.Cos(a) + screenUp * Mathf.Sin(a)).normalized;
+            Quaternion inv = Quaternion.Inverse(space);
+            return space * Quaternion.LookRotation(inv * dir, inv * screenUp);
+        }
+
+        private Vector3 FlatHandPosition(Hand h)
+        {
+            PcPlayConfig cfg = Plugin.Config;
+            Camera cam = _mainCamera != null && _mainCamera.camera != null ? _mainCamera.camera : Camera.main;
+            Vector3 planePoint = ToWorldPoint(new Vector3(0f, 0f, cfg.FlatDepth));
+            Vector3 planeNormal = ToWorldRotation(Quaternion.identity) * Vector3.forward;
+            if (cam == null) return ToWorldPoint(new Vector3((h.Flat.x - 0.5f) * 2f, h.Flat.y * 2f, cfg.FlatDepth));
+            Ray ray = cam.ViewportPointToRay(new Vector3(h.Flat.x, h.Flat.y, 0f));
+            float dist;
+            Plane plane = new Plane(planeNormal, planePoint);
+            if (plane.Raycast(ray, out dist) && dist > 0.05f) return ray.GetPoint(dist);
+            return ray.GetPoint(1f);
         }
 
         private void SwitchTo(Hand next)
@@ -825,6 +1131,8 @@ namespace PcPlay
                 next.Pivot = prev.Pivot;
                 next.Yaw = prev.Yaw;
                 next.Pitch = prev.Pitch;
+                next.Flat = prev.Flat;
+                next.FlatInit = prev.FlatInit;
                 next.TeleportPending = true;
             }
             ApplyVisibility();
@@ -1064,6 +1372,14 @@ namespace PcPlay
                 if (!h.AutoInit) return;
                 saberPos = ToWorldPoint(h.AutoPos);
                 saberRot = ToWorldRotation(h.AutoRot) * h.BladeAlign;
+            }
+            else if (cfg.FlatMouse)
+            {
+                if (!h.FlatInit) SetFlat(h, new Vector2(UnityEngine.Screen.width * 0.5f, UnityEngine.Screen.height * 0.3f));
+                saberPos = FlatHandPosition(h);
+                string style = PcPlayConfig.NormalizeFlatStyle(cfg.FlatMouseStyle);
+                if (style == "Legacy") saberRot = ToWorldRotation(Quaternion.identity) * h.BladeAlign;
+                else saberRot = FlatLineOfSightRotation(h, style == "Trail" ? 0f : cfg.FlatBladeLift) * h.BladeAlign;
             }
             else
             {

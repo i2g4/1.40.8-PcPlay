@@ -5,4 +5,8 @@
                   hover-hint='Automatically switch to the saber matching the color of the next note.'/>
   <toggle-setting text='Autoplay' value='autoplay' apply-on-change='true'
                   hover-hint='The sabers play the map by themselves, and the view ducks and leans around walls.'/>
+  <toggle-setting text='Flat Mouse' value='flat-mouse' apply-on-change='true'
+                  hover-hint='Your saber faces forward and its bottom sits where your mouse is. Swipe down to cut a down note.'/>
+  <list-setting text='Flat Mouse Style' value='flat-style' options='flat-styles' apply-on-change='true' active='~flat-mouse'
+                hover-hint='None: the saber points into the screen from your mouse. Legacy: the saber points straight ahead. Trail: the saber is hidden and a trail in your saber color follows your mouse.'/>
 </vertical>

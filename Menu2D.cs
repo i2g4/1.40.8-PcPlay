@@ -121,20 +121,34 @@ namespace PcPlay
 
         private void OnDestroy()
         {
-            if (_active) Exit();
+            if (_active || _suspended) Exit();
             if (Instance == this) Instance = null;
         }
+
+        private bool _suspended;
 
         private void OnDisable()
         {
             if (!_active) return;
-            try { Exit(); }
+            try { Suspend(); }
             catch (Exception e)
             {
-                Plugin.Log.Warn("[2D] Leaving the flat menu failed: " + e);
+                Plugin.Log.Warn("[2D] Pausing the flat menu failed: " + e);
                 _active = false;
                 LockCamera = false;
             }
+        }
+
+        private void Suspend()
+        {
+            SetPanel(Panel.None);
+            _holdBlockUntilRelease = false;
+            UnblockInput();
+            RestoreCursors();
+            _pendingGrid = null;
+            _active = false;
+            _suspended = true;
+            LockCamera = false;
         }
 
         private bool Live { get { return _active && isActiveAndEnabled; } }
@@ -164,8 +178,14 @@ namespace PcPlay
             bool active = ShouldBeActive();
             if (!active)
             {
-                if (_active) Exit();
+                if (_active || _suspended) Exit();
                 return;
+            }
+            if (_suspended)
+            {
+                _suspended = false;
+                _active = true;
+                _orderedFor = -1;
             }
             if (!_active)
             {
@@ -277,6 +297,7 @@ namespace PcPlay
         private void Exit()
         {
             _active = false;
+            _suspended = false;
             LockCamera = false;
             RestoreCursors();
             _holdBlockUntilRelease = false;
@@ -307,6 +328,10 @@ namespace PcPlay
                 if (kv.Key != null) kv.Key.SetRadius(kv.Value);
             }
             _flattened.Clear();
+            foreach (Moved m in _moved.Values)
+            {
+                if (m.Rt != null) RebuildGraphics(m.Rt);
+            }
 
             foreach (Moved m in _moved.Values)
             {
@@ -393,6 +418,27 @@ namespace PcPlay
             {
                 _flattened.Add(new KeyValuePair<HMUI.CurvedCanvasSettings, float>(c, c.radius));
                 c.SetRadius(FlatRadius);
+            }
+            RebuildGraphics(screen.transform);
+        }
+
+        private static void RebuildGraphics(Transform root)
+        {
+            if (root == null) return;
+            foreach (Graphic g in root.GetComponentsInChildren<Graphic>(true))
+            {
+                if (g == null) continue;
+                TMP_Text t = g as TMP_Text;
+                if (t != null)
+                {
+                    t.havePropertiesChanged = true;
+                    if (t.isActiveAndEnabled)
+                    {
+                        try { t.ForceMeshUpdate(true, true); }
+                        catch (Exception) { }
+                    }
+                }
+                g.SetAllDirty();
             }
         }
 
